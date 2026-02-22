@@ -25,9 +25,12 @@ def save_email_settings(body: EmailSettingsCreate, db: Session = Depends(get_db)
         es.smtp_host = body.smtp_host
         es.smtp_port = body.smtp_port
         es.email_address = body.email_address
-        es.encrypted_password = encrypt_value(body.password)
+        if body.password:
+            es.encrypted_password = encrypt_value(body.password)
         es.use_tls = body.use_tls
         es.alert_recipients = body.alert_recipients
+        es.escalation_email = body.escalation_email
+        es.escalation_delay_minutes = body.escalation_delay_minutes
     else:
         es = EmailSettings(
             smtp_host=body.smtp_host,
@@ -36,6 +39,8 @@ def save_email_settings(body: EmailSettingsCreate, db: Session = Depends(get_db)
             encrypted_password=encrypt_value(body.password),
             use_tls=body.use_tls,
             alert_recipients=body.alert_recipients,
+            escalation_email=body.escalation_email,
+            escalation_delay_minutes=body.escalation_delay_minutes,
         )
         db.add(es)
     db.commit()
@@ -45,10 +50,31 @@ def save_email_settings(body: EmailSettingsCreate, db: Session = Depends(get_db)
 
 @router.post("/email/test")
 async def test_email(db: Session = Depends(get_db), _=Depends(require_admin)):
-    result = await send_test_email(db)
-    return result
+    return await send_test_email(db)
 
 
 @router.get("/audit-logs")
-def get_audit_logs(db: Session = Depends(get_db), _=Depends(require_admin)):
-    return db.query(AuditLog).order_by(AuditLog.timestamp.desc()).limit(100).all()
+def get_audit_logs(
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+    limit: int = 100,
+    offset: int = 0,
+):
+    total = db.query(AuditLog).count()
+    logs = db.query(AuditLog).order_by(AuditLog.timestamp.desc()).offset(offset).limit(limit).all()
+    return {
+        "total": total,
+        "logs": [
+            {
+                "id": l.id,
+                "action": l.action,
+                "performed_by": l.performed_by,
+                "details": l.details,
+                "entity_type": l.entity_type,
+                "entity_id": l.entity_id,
+                "ip_address": l.ip_address,
+                "timestamp": l.timestamp.isoformat() if l.timestamp else None,
+            }
+            for l in logs
+        ]
+    }

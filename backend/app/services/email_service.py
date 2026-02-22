@@ -18,15 +18,19 @@ async def send_alert_email(
     db: Session,
     subject: str,
     body: str,
+    override_to: Optional[str] = None,
 ) -> bool:
     es = get_email_settings(db)
     if not es:
         logger.warning("No email settings configured")
         return False
 
-    recipients = [r.strip() for r in es.alert_recipients.split(",") if r.strip()]
-    if not recipients:
-        recipients = [es.email_address]
+    if override_to:
+        recipients = [override_to]
+    else:
+        recipients = [r.strip() for r in es.alert_recipients.split(",") if r.strip()]
+        if not recipients:
+            recipients = [es.email_address]
 
     try:
         password = decrypt_value(es.encrypted_password)
@@ -45,7 +49,7 @@ async def send_alert_email(
             use_tls=not es.use_tls,
             start_tls=es.use_tls,
         )
-        logger.info(f"Alert email sent to {recipients}")
+        logger.info(f"Email sent to {recipients}: {subject}")
         return True
     except Exception as e:
         logger.error(f"Email send failed: {e}")
@@ -56,7 +60,6 @@ async def send_test_email(db: Session) -> dict:
     es = get_email_settings(db)
     if not es:
         return {"success": False, "message": "No email settings configured"}
-    
     success = await send_alert_email(
         db,
         subject="ServerMon Test Email",

@@ -11,19 +11,17 @@ services:
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
       - ALGORITHM=HS256
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
-      # Allow all origins — nginx is the only public entry point,
-      # so API is not reachable directly from the outside anyway.
       - CORS_ORIGINS=["*"]
     volumes:
       - servermon-data:/data
     networks:
       - servermon-net
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   frontend:
     build:

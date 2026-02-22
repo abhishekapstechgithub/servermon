@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
-import { getHistory, exportCSV, deleteLogs, getServers } from '../services/api'
+import { getHistory, exportCSV, exportJSON, deleteLogs, getServers } from '../services/api'
 import { useAuth } from '../context/AuthContext'
-import { Download, Trash2, Filter, RefreshCw } from 'lucide-react'
+import { Download, Trash2, Filter, RefreshCw, FileJson } from 'lucide-react'
 import StatusBadge from '../components/StatusBadge'
 
 export default function Logs() {
@@ -14,8 +14,7 @@ export default function Logs() {
   const limit = 50
   const { isAdmin } = useAuth()
 
-  const fetchServers = async () => { const r = await getServers(); setServers(r.data) }
-  useEffect(() => { fetchServers() }, [])
+  useEffect(() => { getServers().then(r => setServers(r.data)) }, [])
 
   const fetchLogs = async () => {
     setLoading(true)
@@ -26,12 +25,22 @@ export default function Logs() {
   }
   useEffect(() => { fetchLogs() }, [offset, filters])
 
-  const handleExport = async () => {
+  const download = (blob, name) => {
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleExportCSV = async () => {
     const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
     const r = await exportCSV(params)
-    const url = URL.createObjectURL(new Blob([r.data]))
-    const a = document.createElement('a'); a.href = url; a.download = 'monitoring_export.csv'; a.click()
-    URL.revokeObjectURL(url)
+    download(new Blob([r.data]), 'monitoring_export.csv')
+  }
+
+  const handleExportJSON = async () => {
+    const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v))
+    const r = await exportJSON(params)
+    download(new Blob([r.data]), 'monitoring_export.json')
   }
 
   const handleDeleteAll = async () => {
@@ -43,19 +52,19 @@ export default function Logs() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="font-display font-bold text-2xl text-white">Monitoring Logs</h1>
-          <p className="text-xs text-slate-500 font-mono mt-1">{total} total records</p>
+          <p className="text-xs text-slate-500 font-mono mt-1">{total} records</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <button onClick={fetchLogs} className="btn-secondary flex items-center gap-2"><RefreshCw size={13} />Refresh</button>
-          <button onClick={handleExport} className="btn-secondary flex items-center gap-2"><Download size={13} />Export CSV</button>
-          {isAdmin && <button onClick={handleDeleteAll} className="btn-danger flex items-center gap-2"><Trash2 size={13} />Clear Logs</button>}
+          <button onClick={handleExportCSV} className="btn-secondary flex items-center gap-2"><Download size={13} />CSV</button>
+          <button onClick={handleExportJSON} className="btn-secondary flex items-center gap-2"><FileJson size={13} />JSON</button>
+          {isAdmin && <button onClick={handleDeleteAll} className="btn-danger flex items-center gap-2"><Trash2 size={13} />Clear</button>}
         </div>
       </div>
 
-      {/* Filters */}
       <div className="card">
         <div className="card-header flex items-center gap-2"><Filter size={12} />Filters</div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -69,10 +78,11 @@ export default function Logs() {
           <div>
             <label className="block text-xs font-mono text-slate-500 mb-1">Status</label>
             <select className="input" value={filters.status} onChange={e => f('status', e.target.value)}>
-              <option value="">All statuses</option>
+              <option value="">All</option>
               <option value="OK">OK</option>
               <option value="WARNING">WARNING</option>
               <option value="CRITICAL">CRITICAL</option>
+              <option value="MAINTENANCE">MAINTENANCE</option>
             </select>
           </div>
           <div>
@@ -86,14 +96,13 @@ export default function Logs() {
         </div>
       </div>
 
-      {/* Logs table */}
       <div className="card p-0 overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16 text-slate-500 font-mono text-sm">
             <RefreshCw size={14} className="animate-spin mr-2" />Loading...
           </div>
         ) : logs.length === 0 ? (
-          <div className="text-center py-16 text-slate-500 font-mono text-sm">No logs found for current filters</div>
+          <div className="text-center py-16 text-slate-500 font-mono text-sm">No logs found</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -106,14 +115,16 @@ export default function Logs() {
               </thead>
               <tbody>
                 {logs.map((log) => (
-                  <tr key={log.id} className={`border-b border-night-700 text-xs transition-colors hover:bg-night-700/40 ${log.status === 'CRITICAL' ? 'bg-rose-500/5' : log.status === 'WARNING' ? 'bg-amber-500/5' : ''}`}>
+                  <tr key={log.id} className={`border-b border-night-700 text-xs transition-colors hover:bg-night-700/40 ${
+                    log.status === 'CRITICAL' ? 'bg-rose-500/5' : log.status === 'WARNING' ? 'bg-amber-500/5' : log.status === 'MAINTENANCE' ? 'bg-blue-500/5' : ''
+                  }`}>
                     <td className="py-2.5 px-4 font-medium text-slate-200">{log.server_name}</td>
                     <td className="py-2.5 px-4 text-slate-400 font-mono">{log.template_name}</td>
                     <td className="py-2.5 px-4 font-mono text-slate-300">{log.cpu_usage != null ? `${log.cpu_usage.toFixed(1)}%` : '—'}</td>
                     <td className="py-2.5 px-4 font-mono text-slate-300">{log.ram_usage != null ? `${log.ram_usage.toFixed(1)}%` : '—'}</td>
                     <td className="py-2.5 px-4 font-mono text-slate-300">{log.disk_usage != null ? `${log.disk_usage.toFixed(1)}%` : '—'}</td>
                     <td className="py-2.5 px-4"><StatusBadge status={log.status} /></td>
-                    <td className="py-2.5 px-4 text-slate-500 font-mono max-w-[200px] truncate" title={log.command_output}>{log.command_output || '—'}</td>
+                    <td className="py-2.5 px-4 text-slate-500 font-mono max-w-[180px] truncate">{log.command_output || '—'}</td>
                     <td className="py-2.5 px-4 text-slate-500 font-mono whitespace-nowrap">{log.checked_at ? new Date(log.checked_at).toLocaleString() : '—'}</td>
                   </tr>
                 ))}
@@ -123,7 +134,6 @@ export default function Logs() {
         )}
       </div>
 
-      {/* Pagination */}
       {total > limit && (
         <div className="flex items-center justify-between text-sm font-mono">
           <span className="text-slate-500">Showing {offset + 1}–{Math.min(offset + limit, total)} of {total}</span>

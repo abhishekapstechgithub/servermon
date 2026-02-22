@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
+from pydantic import BaseModel
 from app.database import get_db
-from app.models.server import Server
+from app.models.server import Server, ServerTagMapping
 from app.schemas.server import ServerCreate, ServerUpdate, ServerResponse
 from app.auth.auth import require_admin, get_current_user
 from app.utils.encryption import encrypt_value
@@ -10,22 +11,48 @@ from app.utils.encryption import encrypt_value
 router = APIRouter(prefix="/api/servers", tags=["servers"])
 
 
-@router.get("", response_model=List[ServerResponse])
-@router.get("/", response_model=List[ServerResponse], include_in_schema=False)
-def list_servers(db: Session = Depends(get_db), _=Depends(get_current_user)):
-    return db.query(Server).all()
+def _enrich_server(server, db):
+    mappings = db.query(ServerTagMapping).filter(ServerTagMapping.server_id == server.id).all()
+    tags = [{"id": m.tag.id, "name": m.tag.name, "color": m.tag.color} for m in mappings]
+    return {
+        "id": server.id,
+        "name": server.name,
+        "host": server.host,
+        "port": server.port,
+        "username": server.username,
+        "cpu_threshold": server.cpu_threshold,
+        "ram_threshold": server.ram_threshold,
+        "disk_threshold": server.disk_threshold,
+        "maintenance_mode": server.maintenance_mode,
+        "created_at": server.created_at.isoformat() if server.created_at else None,
+        "tags": tags,
+    }
 
 
-@router.get("/{server_id}", response_model=ServerResponse)
+@router.get("")
+@router.get("/")
+def list_servers(
+    db: Session = Depends(get_db),
+    _=Depends(get_current_user),
+    tag_id: Optional[int] = None,
+):
+    q = db.query(Server)
+    if tag_id:
+        q = q.join(ServerTagMapping).filter(ServerTagMapping.tag_id == tag_id)
+    servers = q.all()
+    return [_enrich_server(s, db) for s in servers]
+
+
+@router.get("/{server_id}")
 def get_server(server_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
     server = db.query(Server).filter(Server.id == server_id).first()
     if not server:
         raise HTTPException(status_code=404, detail="Server not found")
-    return server
+    return _enrich_server(server, db)
 
 
-@router.post("", response_model=ServerResponse)
-@router.post("/", response_model=ServerResponse, include_in_schema=False)
+@router.post("")
+@router.post("/")
 def create_server(body: ServerCreate, db: Session = Depends(get_db), _=Depends(require_admin)):
     server = Server(
         name=body.name,
@@ -40,10 +67,10 @@ def create_server(body: ServerCreate, db: Session = Depends(get_db), _=Depends(r
     db.add(server)
     db.commit()
     db.refresh(server)
-    return server
+    return _enrich_server(server, db)
 
 
-@router.put("/{server_id}", response_model=ServerResponse)
+@router.put("/{server_id}")
 def update_server(server_id: int, body: ServerUpdate, db: Session = Depends(get_db), _=Depends(require_admin)):
     server = db.query(Server).filter(Server.id == server_id).first()
     if not server:
@@ -55,7 +82,18 @@ def update_server(server_id: int, body: ServerUpdate, db: Session = Depends(get_
             setattr(server, field, val)
     db.commit()
     db.refresh(server)
-    return server
+    return _enrich_server(server, db)
+
+
+# Feature 6 — Maintenance mode toggle
+@router.put("/{server_id}/maintenance")
+def toggle_maintenance(server_id: int, db: Session = Depends(get_db), _=Depends(require_admin)):
+    server = db.query(Server).filter(Server.id == server_id).first()
+    if not server:
+        raise HTTPException(status_code=404, detail="Server not found")
+    server.maintenance_mode = not server.maintenance_mode
+    db.commit()
+    return {"maintenance_mode": server.maintenance_mode}
 
 
 @router.delete("/{server_id}")

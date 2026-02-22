@@ -26,7 +26,9 @@ class DashboardSummary(BaseModel):
     ok_count: int
     warning_count: int
     critical_count: int
+    maintenance_count: int
     active_alerts: int
+    unacked_alerts: int
 
 
 class EmailSettingsCreate(BaseModel):
@@ -36,6 +38,8 @@ class EmailSettingsCreate(BaseModel):
     password: str
     use_tls: bool = True
     alert_recipients: str = ""
+    escalation_email: Optional[str] = None
+    escalation_delay_minutes: int = 30
 
 
 class EmailSettingsResponse(BaseModel):
@@ -45,6 +49,8 @@ class EmailSettingsResponse(BaseModel):
     email_address: str
     use_tls: bool
     alert_recipients: str
+    escalation_email: Optional[str]
+    escalation_delay_minutes: int
     updated_at: datetime
 
     class Config:

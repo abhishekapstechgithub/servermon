@@ -23,6 +23,7 @@ class ServerUpdate(BaseModel):
     cpu_threshold: Optional[float] = None
     ram_threshold: Optional[float] = None
     disk_threshold: Optional[float] = None
+    maintenance_mode: Optional[bool] = None
 
 
 class ServerResponse(BaseModel):
@@ -34,7 +35,8 @@ class ServerResponse(BaseModel):
     cpu_threshold: float
     ram_threshold: float
     disk_threshold: float
-    created_at: datetime
+    maintenance_mode: bool = False
+    created_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True

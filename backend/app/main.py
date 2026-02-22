@@ -1,5 +1,8 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 from contextlib import asynccontextmanager
 
 from app.config import settings
@@ -7,23 +10,28 @@ from app.database import init_db
 from app.auth.auth import hash_password
 from app.routes import auth, users, servers, monitoring, settings as settings_router
 from app.routes.templates import router as templates_router, assign_router
+from app.routes.alerts import router as alerts_router
+from app.routes.tags import router as tags_router
+from app.routes.system import router as system_router
+from app.routes.websocket import router as ws_router
 from app.scheduler.scheduler import start_scheduler, stop_scheduler
 from app.utils.logger import get_logger
 
 logger = get_logger("main")
 
+# Feature 14 — Rate limiting
+limiter = Limiter(key_func=get_remote_address)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
     init_db()
     _create_default_admin()
     start_scheduler()
-    logger.info("ServerMon started successfully")
+    logger.info("ServerMon started ✓")
     yield
-    # Shutdown
     stop_scheduler()
-    logger.info("ServerMon shut down")
+    logger.info("ServerMon stopped")
 
 
 def _create_default_admin():
@@ -40,19 +48,22 @@ def _create_default_admin():
             )
             db.add(admin)
             db.commit()
-            logger.info("Default admin created (username: admin, password: admin123)")
+            logger.info("Default admin created (admin/admin123)")
     finally:
         db.close()
 
 
 app = FastAPI(
     title="ServerMon API",
-    description="Production-ready server monitoring application",
-    version="1.0.0",
+    description="Production-ready server monitoring platform",
+    version="2.0.0",
     lifespan=lifespan,
-    # Disable automatic trailing-slash redirects (307s break nginx proxy)
     redirect_slashes=False,
 )
+
+# Rate limiter
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
@@ -62,6 +73,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Routes
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(servers.router)
@@ -69,8 +81,12 @@ app.include_router(templates_router)
 app.include_router(assign_router)
 app.include_router(monitoring.router)
 app.include_router(settings_router.router)
+app.include_router(alerts_router)
+app.include_router(tags_router)
+app.include_router(system_router)
+app.include_router(ws_router)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "1.0.0"}
+    return {"status": "ok", "version": "2.0.0"}

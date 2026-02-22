@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from app.database import get_db
 from app.models.template import Template, Assignment
 from app.schemas.template import (
@@ -54,33 +54,40 @@ def delete_template(template_id: int, db: Session = Depends(get_db), _=Depends(r
 assign_router = APIRouter(prefix="/api/assignments", tags=["assignments"])
 
 
-@assign_router.get("", response_model=List[AssignmentResponse])
-@assign_router.get("/", response_model=List[AssignmentResponse], include_in_schema=False)
+def _enrich_assignment(a):
+    return {
+        "id": a.id,
+        "server_id": a.server_id,
+        "template_id": a.template_id,
+        "interval_minutes": a.interval_minutes,
+        "alert_enabled": a.alert_enabled,
+        "recovery_alert": a.recovery_alert,
+        "cpu_override": a.cpu_override,
+        "ram_override": a.ram_override,
+        "disk_override": a.disk_override,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "server_name": a.server.name if a.server else None,
+        "template_name": a.template.name if a.template else None,
+    }
+
+
+@assign_router.get("")
+@assign_router.get("/")
 def list_assignments(db: Session = Depends(get_db), _=Depends(get_current_user)):
-    assignments = db.query(Assignment).all()
-    result = []
-    for a in assignments:
-        r = AssignmentResponse.model_validate(a)
-        r.server_name = a.server.name if a.server else None
-        r.template_name = a.template.name if a.template else None
-        result.append(r)
-    return result
+    return [_enrich_assignment(a) for a in db.query(Assignment).all()]
 
 
-@assign_router.post("", response_model=AssignmentResponse)
-@assign_router.post("/", response_model=AssignmentResponse, include_in_schema=False)
+@assign_router.post("")
+@assign_router.post("/")
 def create_assignment(body: AssignmentCreate, db: Session = Depends(get_db), _=Depends(require_admin)):
     assignment = Assignment(**body.model_dump())
     db.add(assignment)
     db.commit()
     db.refresh(assignment)
-    r = AssignmentResponse.model_validate(assignment)
-    r.server_name = assignment.server.name if assignment.server else None
-    r.template_name = assignment.template.name if assignment.template else None
-    return r
+    return _enrich_assignment(assignment)
 
 
-@assign_router.put("/{assignment_id}", response_model=AssignmentResponse)
+@assign_router.put("/{assignment_id}")
 def update_assignment(assignment_id: int, body: AssignmentUpdate, db: Session = Depends(get_db), _=Depends(require_admin)):
     a = db.query(Assignment).filter(Assignment.id == assignment_id).first()
     if not a:
@@ -89,10 +96,7 @@ def update_assignment(assignment_id: int, body: AssignmentUpdate, db: Session = 
         setattr(a, k, v)
     db.commit()
     db.refresh(a)
-    r = AssignmentResponse.model_validate(a)
-    r.server_name = a.server.name if a.server else None
-    r.template_name = a.template.name if a.template else None
-    return r
+    return _enrich_assignment(a)
 
 
 @assign_router.delete("/{assignment_id}")

@@ -88,3 +88,25 @@ export const getEmailSettings = () => api.get('/settings/email')
 export const saveEmailSettings = (data) => api.post('/settings/email', data)
 export const testEmail = () => api.post('/settings/email/test')
 export const getAuditLogs = () => api.get('/settings/audit-logs')
+
+// Alerts (Feature 2 & 3)
+export const getAlerts = (params) => api.get('/alerts', { params })
+export const acknowledgeAlert = (id, data) => api.put(`/alerts/${id}/acknowledge`, data)
+export const acknowledgeAll = (data) => api.put('/alerts/acknowledge-all', data)
+
+// Tags (Feature 5)
+export const getTags = () => api.get('/tags')
+export const createTag = (data) => api.post('/tags', data)
+export const deleteTag = (id) => api.delete(`/tags/${id}`)
+export const assignTags = (serverId, data) => api.put(`/tags/server/${serverId}`, data)
+export const getServerTags = (serverId) => api.get(`/tags/server/${serverId}`)
+
+// System (Feature 8 & 9)
+export const getSystemHealth = () => api.get('/system/health')
+export const getAnalytics = () => api.get('/system/analytics')
+
+// Maintenance (Feature 6)
+export const toggleMaintenance = (serverId) => api.put(`/servers/${serverId}/maintenance`)
+
+// Export JSON (Feature 12)
+export const exportJSON = (params) => api.get('/monitoring/export/json', { params, responseType: 'blob' })

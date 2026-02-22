@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { Plus, Trash2, Link2, Bell, BellOff } from 'lucide-react'
 import Modal from '../components/Modal'
 
-const empty = { server_id: '', template_id: '', interval_minutes: 5, alert_enabled: true, recovery_alert: true }
+const empty = { server_id: '', template_id: '', interval_minutes: 5, alert_enabled: true, recovery_alert: true, cpu_override: '', ram_override: '', disk_override: '' }
 
 export default function Assignments() {
   const [assignments, setAssignments] = useState([])
@@ -25,7 +25,15 @@ export default function Assignments() {
   const handleSubmit = async (e) => {
     e.preventDefault(); setLoading(true); setError('')
     try {
-      await createAssignment({ ...form, server_id: +form.server_id, template_id: +form.template_id })
+      const payload = {
+        ...form,
+        server_id: +form.server_id,
+        template_id: +form.template_id,
+        cpu_override: form.cpu_override !== '' ? +form.cpu_override : null,
+        ram_override: form.ram_override !== '' ? +form.ram_override : null,
+        disk_override: form.disk_override !== '' ? +form.disk_override : null,
+      }
+      await createAssignment(payload)
       setModal(false); setForm(empty); fetchAll()
     } catch (err) { setError(err.response?.data?.detail || 'Error') }
     finally { setLoading(false) }
@@ -37,8 +45,7 @@ export default function Assignments() {
   }
 
   const toggleAlert = async (a) => {
-    await updateAssignment(a.id, { alert_enabled: !a.alert_enabled })
-    fetchAll()
+    await updateAssignment(a.id, { alert_enabled: !a.alert_enabled }); fetchAll()
   }
 
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -48,7 +55,7 @@ export default function Assignments() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-display font-bold text-2xl text-white">Assignments</h1>
-          <p className="text-xs text-slate-500 font-mono mt-1">{assignments.length} template assignments</p>
+          <p className="text-xs text-slate-500 font-mono mt-1">{assignments.length} assignments</p>
         </div>
         {isAdmin && <button onClick={() => { setError(''); setModal(true) }} className="btn-primary flex items-center gap-2"><Plus size={15} />New Assignment</button>}
       </div>
@@ -56,14 +63,14 @@ export default function Assignments() {
       {assignments.length === 0 ? (
         <div className="card text-center py-16 text-slate-500">
           <Link2 size={40} className="mx-auto mb-3 opacity-30" />
-          <p className="font-mono text-sm">No assignments yet. Link templates to servers to begin monitoring.</p>
+          <p className="font-mono text-sm">No assignments yet.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto card p-0">
+        <div className="card p-0 overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-night-600">
-                {['Server', 'Template', 'Interval', 'Alerts', 'Recovery', ''].map(h => (
+                {['Server', 'Template', 'Interval', 'Overrides', 'Alerts', 'Recovery', ''].map(h => (
                   <th key={h} className="text-left py-3 px-4 text-xs font-mono text-slate-500 uppercase tracking-wider">{h}</th>
                 ))}
               </tr>
@@ -74,15 +81,16 @@ export default function Assignments() {
                   <td className="py-3 px-4 font-medium text-slate-200">{a.server_name}</td>
                   <td className="py-3 px-4 text-slate-400 font-mono text-xs">{a.template_name}</td>
                   <td className="py-3 px-4 text-slate-400 font-mono text-xs">{a.interval_minutes}m</td>
+                  <td className="py-3 px-4 text-xs font-mono text-slate-500">
+                    {[a.cpu_override && `CPU:${a.cpu_override}%`, a.ram_override && `RAM:${a.ram_override}%`, a.disk_override && `Disk:${a.disk_override}%`].filter(Boolean).join(' ') || '—'}
+                  </td>
                   <td className="py-3 px-4">
                     {isAdmin ? (
                       <button onClick={() => toggleAlert(a)} className={`flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg transition-all ${a.alert_enabled ? 'text-emerald-400 bg-emerald-400/10' : 'text-slate-500 bg-night-700'}`}>
                         {a.alert_enabled ? <Bell size={12} /> : <BellOff size={12} />}
                         {a.alert_enabled ? 'ON' : 'OFF'}
                       </button>
-                    ) : (
-                      <span className={`font-mono text-xs ${a.alert_enabled ? 'text-emerald-400' : 'text-slate-500'}`}>{a.alert_enabled ? 'ON' : 'OFF'}</span>
-                    )}
+                    ) : <span className={`font-mono text-xs ${a.alert_enabled ? 'text-emerald-400' : 'text-slate-500'}`}>{a.alert_enabled ? 'ON' : 'OFF'}</span>}
                   </td>
                   <td className="py-3 px-4">
                     <span className={`font-mono text-xs ${a.recovery_alert ? 'text-cyan-400' : 'text-slate-500'}`}>{a.recovery_alert ? 'ON' : 'OFF'}</span>
@@ -118,6 +126,20 @@ export default function Assignments() {
               <label className="block text-xs font-mono text-slate-400 mb-1.5">Check Interval (minutes)</label>
               <input className="input" type="number" min="1" value={form.interval_minutes} onChange={e => f('interval_minutes', +e.target.value)} />
             </div>
+
+            {/* Feature 4 — Threshold overrides */}
+            <div className="border-t border-night-600 pt-3">
+              <div className="text-xs font-mono text-slate-500 mb-2 uppercase tracking-wider">Threshold Overrides <span className="text-slate-600 normal-case">(blank = use server default)</span></div>
+              <div className="grid grid-cols-3 gap-3">
+                {[['cpu_override', 'CPU %'], ['ram_override', 'RAM %'], ['disk_override', 'Disk %']].map(([k, l]) => (
+                  <div key={k}>
+                    <label className="block text-xs font-mono text-slate-400 mb-1.5">{l}</label>
+                    <input className="input" type="number" min="1" max="100" value={form[k]} onChange={e => f(k, e.target.value)} placeholder="—" />
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={form.alert_enabled} onChange={e => f('alert_enabled', e.target.checked)} className="accent-cyan-500" />

@@ -35,12 +35,19 @@ class AssignmentCreate(BaseModel):
     interval_minutes: int = 5
     alert_enabled: bool = True
     recovery_alert: bool = True
+    # Feature 4 — per-template threshold overrides
+    cpu_override: Optional[float] = None
+    ram_override: Optional[float] = None
+    disk_override: Optional[float] = None
 
 
 class AssignmentUpdate(BaseModel):
     interval_minutes: Optional[int] = None
     alert_enabled: Optional[bool] = None
     recovery_alert: Optional[bool] = None
+    cpu_override: Optional[float] = None
+    ram_override: Optional[float] = None
+    disk_override: Optional[float] = None
 
 
 class AssignmentResponse(BaseModel):
@@ -50,7 +57,10 @@ class AssignmentResponse(BaseModel):
     interval_minutes: int
     alert_enabled: bool
     recovery_alert: bool
-    created_at: datetime
+    cpu_override: Optional[float] = None
+    ram_override: Optional[float] = None
+    disk_override: Optional[float] = None
+    created_at: Optional[datetime] = None
     server_name: Optional[str] = None
     template_name: Optional[str] = None
 

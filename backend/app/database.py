@@ -22,5 +22,10 @@ def get_db():
 
 
 def init_db():
+    """Create all tables (new installs) then run safe migrations (upgrades)."""
     from app.models import user, server, template, monitoring, settings as settings_model  # noqa
+    # Create any brand-new tables
     Base.metadata.create_all(bind=engine)
+    # Safely add missing columns/tables to existing DBs
+    from app.utils.migrate import run_migrations
+    run_migrations(engine)

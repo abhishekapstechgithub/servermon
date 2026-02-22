@@ -1,8 +1,5 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
-from slowapi.errors import RateLimitExceeded
 from contextlib import asynccontextmanager
 
 from app.config import settings
@@ -19,8 +16,17 @@ from app.utils.logger import get_logger
 
 logger = get_logger("main")
 
-# Feature 14 — Rate limiting
-limiter = Limiter(key_func=get_remote_address)
+# Feature 14 — Rate limiting (graceful fallback if slowapi not installed)
+try:
+    from slowapi import Limiter, _rate_limit_exceeded_handler
+    from slowapi.util import get_remote_address
+    from slowapi.errors import RateLimitExceeded
+    limiter = Limiter(key_func=get_remote_address)
+    RATE_LIMIT_ENABLED = True
+except ImportError:
+    limiter = None
+    RATE_LIMIT_ENABLED = False
+    logger.warning("slowapi not installed — rate limiting disabled")
 
 
 @asynccontextmanager
@@ -28,7 +34,7 @@ async def lifespan(app: FastAPI):
     init_db()
     _create_default_admin()
     start_scheduler()
-    logger.info("ServerMon started ✓")
+    logger.info("ServerMon v2.0 started ✓")
     yield
     stop_scheduler()
     logger.info("ServerMon stopped")
@@ -48,7 +54,7 @@ def _create_default_admin():
             )
             db.add(admin)
             db.commit()
-            logger.info("Default admin created (admin/admin123)")
+            logger.info("Default admin created (admin / admin123)")
     finally:
         db.close()
 
@@ -61,9 +67,9 @@ app = FastAPI(
     redirect_slashes=False,
 )
 
-# Rate limiter
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+if RATE_LIMIT_ENABLED:
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
@@ -73,7 +79,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Routes
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(servers.router)
